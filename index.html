@@ -1,4 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+</head>
+<body>
 <title>Exploring CS Notebook</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -178,6 +184,10 @@ pre{background:light-dark(#111318,#0c0d10);color:#e9edf3;border-radius:10px;padd
 .cssctl select{max-width:150px}
 .cspv{padding:14px;border-radius:6px;font-weight:700}
 @media(max-width:600px){.cssp{grid-template-columns:minmax(0,1fr)}}
+.bk{display:flex;gap:8px;flex-wrap:wrap}
+.btn.sm{padding:6px 12px;min-height:40px;font-size:14px;display:inline-flex;align-items:center;cursor:pointer}
+.bkmsg{margin-top:12px;padding:10px 14px;border-radius:10px;border:1.5px solid var(--ok);background:color-mix(in srgb,var(--ok) 10%,var(--paper));display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-weight:700}
+.bkmsg.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--paper))}
 #copybox{width:100%;min-height:160px;margin-top:10px}
 @media(max-width:900px){.tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.tab{min-height:120px;border-radius:12px;transform:none}.tab[aria-selected=true]{box-shadow:0 0 0 3px var(--ink)}.book .wrap{grid-template-columns:minmax(0,1fr)}.toc{position:static;flex-direction:row;overflow-x:auto;padding-bottom:6px}.toc b{display:none}.toc button{flex:none;border-color:var(--line)}}
 @media(max-width:700px){.top{grid-template-columns:minmax(0,1fr)}.me{justify-content:flex-start}.two,.three,.ann,.bins{grid-template-columns:minmax(0,1fr)}.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.map{grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr)}}
@@ -196,6 +206,7 @@ pre{background:light-dark(#111318,#0c0d10);color:#e9edf3;border-radius:10px;padd
       <button id="tS" aria-pressed="true">Starter track</button><button id="tP" aria-pressed="false">Pro track</button>
     </div>
     <span class="prog" id="prog"></span>
+    <div class="bk"><button class="btn ghost sm" id="bkSave" title="Download a file with all your answers">Save backup</button><label class="btn ghost sm" for="bkFile" title="Load answers from a backup file">Load backup</label><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
   </div>
 </div></header>
 
@@ -203,7 +214,8 @@ pre{background:light-dark(#111318,#0c0d10);color:#e9edf3;border-radius:10px;padd
   <div class="tabs" id="tabs" role="tablist"></div>
 </div></nav>
 <div class="ruleline"></div>
-<div class="band"><div class="wrap note">Fill every box on a page to unlock the next one. Short answers need at least 3 words and longer ones at least 8. The bar on each tab shows that unit's share of the 48 points on skill test 802.</div></div>
+<div class="band"><div class="wrap"><div class="bkmsg" id="bkMsg" hidden></div></div></div>
+<div class="band"><div class="wrap note">Switching computers? Click <b>Save backup</b> at the end of class, save the file to your Google Drive, then click <b>Load backup</b> on the other computer. Fill every box on a page to unlock the next one. Short answers need at least 3 words and longer ones at least 8. The bar on each tab shows that unit's share of the 48 points on skill test 802.</div></div>
 
 <div class="band" id="pvbar" hidden><div class="wrap pvbar"><b>Teacher preview</b> · Every page is unlocked so you can look through without filling anything in. Students open the normal link without <code>#teacher</code>.</div></div>
 <main class="band book"><div class="wrap">
@@ -2366,6 +2378,45 @@ function makePDF(){
   return new Blob([bytes],{type:"application/pdf"});
 }
 
+function bkShow(msg,bad,undo){
+  const m=$("#bkMsg");m.hidden=false;m.className="bkmsg"+(bad?" bad":"");m.textContent=msg;
+  if(undo){const b=document.createElement("button");b.className="btn ghost sm";b.textContent="Undo";b.onclick=undo;m.appendChild(b)}
+  const x=document.createElement("button");x.className="btn ghost sm";x.textContent="Close";x.onclick=()=>{m.hidden=true};m.appendChild(x);
+  try{m.scrollIntoView({block:"center",behavior:"smooth"})}catch(e){}
+}
+function bkApply(data){
+  S=data;S.done=S.done||{};save();
+  unit=S._unit||1;if(!UNITS[unit-1])unit=1;tpl=TPL[unit];PAGES=PG[unit]||[];
+  if(S._page&&!S._page1)S._page1=S._page;
+  page=S[pkey(unit)]||(PAGES[0]?PAGES[0].id:"");
+  setTier(S._tier||"s");nm.value=S.name||"";render();
+}
+$("#bkSave").onclick=async()=>{
+  const day=new Date().toISOString().slice(0,10);
+  const who=(S.name||"student").trim().replace(/[^a-z0-9]+/gi,"-")||"student";
+  const fname=`CS-Notebook-Backup-${who}-${day}.json`;
+  const blob=new Blob([JSON.stringify({app:"ecsnb",v:1,saved:new Date().toISOString(),name:S.name||"",data:S})],{type:"application/json"});
+  try{
+    if(dl){await dl.save({filename:fname,data:blob})}
+    else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+    bkShow(`Saved ${fname}. Move it to your Google Drive so you can load it on another computer.`);
+  }catch(e){bkShow("The backup didn't download here. Try again in Chrome on your Chromebook.",true)}
+};
+$("#bkFile").onchange=e=>{
+  const f=e.target.files&&e.target.files[0];e.target.value="";if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    let obj;try{obj=JSON.parse(r.result)}catch(err){obj=null}
+    if(!obj||obj.app!=="ecsnb"||!obj.data||typeof obj.data!=="object"){bkShow("That file isn't a notebook backup. Choose the file that starts with CS-Notebook-Backup.",true);return}
+    const prev=JSON.stringify(S);
+    bkApply(obj.data);
+    const when=obj.saved?new Date(obj.saved).toLocaleString():"an earlier save";
+    bkShow(`Loaded the backup${obj.name?" for "+obj.name:""} from ${when}. Your answers are back.`,false,()=>{bkApply(JSON.parse(prev));bkShow("Undone. Your answers from before loading are back.")});
+  };
+  r.onerror=()=>bkShow("Couldn't read that file. Try choosing it again.",true);
+  r.readAsText(f);
+};
+
 function turnin(){
   statusList();
   $("#pdf").onclick=async()=>{
@@ -2394,4 +2445,5 @@ render();
 
 </script>
 
-</body></html>
+</body>
+</html>
